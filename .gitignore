@@ -3,3 +3,4 @@ __pycache__/
 node_modules/
 smart_contracts/artifacts/
 smart_contracts/cache/
+server/static/demo-assets/

@@ -9,6 +9,8 @@ class Params:
     n_strategic: int = 40          # còn lại là người vay trung thực
     months: int = 60
     seed: int = 42
+    household_budget_groups: tuple[tuple[float, float], ...] = ()
+    paired_inputs: bool = False
     # Cú sốc thu nhập
     shock_start: int = 30
     shock_end: int = 35
@@ -42,6 +44,7 @@ class Params:
     u_opt: float = 0.80
     gamma: float = 0.0005          # giảm lãi theo mỗi điểm uy tín
     apr_floor: float = 0.01
+    fixed_apr_v2_v3: float | None = None
     # Ký quỹ / bảo lãnh
     cr_max: float = 0.50
     stake_cap: float = 0.30
@@ -51,6 +54,7 @@ class Params:
     default_after_missed: int = 2
     strategic_min_paid: int = 2
     rep_cost_months: float = 0.5   # giá trị uy tín = x * thu nhập tháng
+    strategic_stake_weight: float = 1.0
     v1_reentry_months: int = 6
     # Hành vi người cho vay
     withdraw_prob: float = 0.05

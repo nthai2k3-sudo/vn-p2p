@@ -1,0 +1,23 @@
+[hidden]{display:none!important}
+h2{font-size:19px;margin:12px 0}
+h3{font-size:15px;margin:12px 0}
+.tabs{border-bottom:1px solid var(--bd);padding-bottom:10px}
+.tabs button[aria-pressed="true"]{border-color:var(--ac);color:var(--ac)}
+.filters label,.demo-actions label{display:flex;align-items:center;gap:7px}
+input,select{border:1px solid var(--bd);border-radius:7px;padding:6px 8px;color:var(--tx);background:var(--bg);min-width:0}
+button:disabled{opacity:.46;cursor:not-allowed}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+#abm-seed,#demo-funding,#demo-loan-id,#demo-mint-amount{width:94px}
+#abm-results{overflow-x:auto}.results-table{margin:10px 0 20px;font-variant-numeric:tabular-nums}
+.results-table caption{text-align:left;font-weight:700;margin:8px 0}
+.results-table th,.results-table td{padding:7px;text-align:right;border-bottom:1px solid var(--bd);white-space:nowrap}
+.results-table th:first-child,.results-table td:first-child{text-align:left}
+.muted,#demo-account{color:var(--mu)}
+#demo-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:10px;margin-top:12px}
+#demo-settings label{display:grid}
+.demo-actions{margin-top:12px}
+#demo-clock{font-weight:650;color:var(--ac);font-variant-numeric:tabular-nums}
+#demo-status{overflow-wrap:anywhere}
+#demo-history{padding-left:24px;overflow-wrap:anywhere}
+#demo-history li{margin-bottom:8px}
+a{color:var(--ac)}

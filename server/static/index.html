@@ -1,5 +1,6 @@
 <!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Protocol Observatory</title>
+<title>vn-p2p · Mô phỏng và demo Sepolia</title>
+<link rel="stylesheet" href="/dashboard.css">
 <style>
 :root{--bg:#0b1220;--card:#111a2b;--bd:#1f2c44;--tx:#e6edf7;--mu:#8da0bd;--ac:#35d0a4}
 @media(prefers-color-scheme:light){:root{--bg:#f4f6fa;--card:#fff;--bd:#d8dfeb;--tx:#16202f;--mu:#5b6b85;--ac:#0a8f6c}}
@@ -15,16 +16,27 @@ canvas{width:100%;display:block}.leg span{margin-right:12px;color:var(--mu)}.leg
 table{width:100%;border-collapse:collapse}td{padding:3px 0;border-bottom:1px solid var(--bd)}td:last-child{text-align:right}
 .warn{color:#e0a030}
 </style></head><body>
-<h1>Protocol Observatory – ABM cho vay P2P</h1>
+<h1>vn-p2p</h1>
+<div class="row tabs" aria-label="Màn hình">
+ <button id="show-abm" type="button" aria-pressed="true">Mô phỏng ABM</button>
+ <button id="show-sepolia" type="button" aria-pressed="false">Demo Sepolia</button>
+</div>
+<main id="abm-view">
+<h2>Mô phỏng cho vay vi mô</h2>
+<div class="row filters">
+ <label>Bộ đầu vào <select id="abm-profile"><option value="legacy">Giả định cũ</option><option value="vhlss_2024">Khảo sát mức sống 2024</option></select></label>
+ <label>Kỳ hạn <select id="abm-term"><option value="6">6 tháng</option><option value="12">12 tháng</option></select></label>
+ <label>Seed <input id="abm-seed" type="number" value="42" min="0" max="2147483647"></label>
+</div>
 <div class="row">
  <button data-v="1">V1</button><button data-v="2" class="on">V2</button><button data-v="3">V3</button>
  <span style="width:12px"></span>
- <button id="start">Start</button><button id="pause">Pause</button><button id="step">Step</button><button id="reset">Reset</button>
+ <button id="start">Chạy</button><button id="pause">Tạm dừng</button><button id="step">Một tháng</button><button id="reset">Chạy lại</button>
  <span id="month" style="margin-left:auto;color:var(--mu)"></span>
 </div>
 <div class="cards" id="cards"></div>
 <div class="grid">
- <div class="panel"><b>Mạng tác nhân (500 agent, dữ liệu thật từ mô hình)</b>
+ <div class="panel"><b>Mạng tác tử mô phỏng</b>
   <div class="leg"><span><i style="background:#3b82f6"></i>Người cho vay</span><span><i style="background:#22a06b"></i>Vay trung thực</span><span><i style="background:#e0a030"></i>Vay chiến lược</span><span><i style="background:#fff;border:2px solid #ef4444"></i>Viền đỏ = đang vay</span><span><i style="background:#7f1d1d"></i>Vỡ nợ</span></div>
   <canvas id="net" width="800" height="520"></canvas></div>
  <div><div class="panel"><b>Agent inspector</b> <small id="aid" style="color:var(--mu)">(bấm vào một chấm)</small><table id="insp"></table></div>
@@ -32,18 +44,75 @@ table{width:100%;border-collapse:collapse}td{padding:3px 0;border-bottom:1px sol
  <div class="leg"><span><i style="background:#ef4444"></i>NPL tích lũy</span><span><i style="background:#3b82f6"></i>Utilization</span><span><i style="background:#22a06b"></i>NAV/cổ phần</span></div></div>
  <div class="panel warn" id="inv" style="margin-top:12px;font-size:12px"></div></div>
 </div>
+<p id="abm-error" role="status" class="warn"></p>
+<section class="panel">
+ <h2>Kết quả trung bình 20 seed</h2>
+ <div id="abm-results" aria-live="polite">Đang tải bảng kết quả…</div>
+</section>
+</main>
+<main id="sepolia-view" hidden>
+ <h2>Bảo lãnh khoản vay trên Sepolia</h2>
+ <p class="muted">10 mVND tiền gốc · 4 phút kỳ hạn · 1 phút ân hạn</p>
+ <details class="panel" open>
+  <summary>Thiết lập hợp đồng và ba ví</summary>
+  <form id="demo-settings" class="filters">
+   <label>Địa chỉ P2PMicroLendingV3 <input id="demo-pool" placeholder="0x…" required></label>
+   <label>Người cho vay <input id="demo-lender" placeholder="0x…" required></label>
+   <label>Người vay <input id="demo-borrower" placeholder="0x…" required></label>
+   <label>Người bảo lãnh <input id="demo-guarantor" placeholder="0x…" required></label>
+   <button type="submit">Lưu cấu hình</button>
+  </form>
+ </details>
+ <div class="row demo-actions">
+  <button id="demo-connect">Kết nối ví đang chọn</button>
+  <button id="demo-network">Chuyển sang Sepolia</button>
+  <button id="demo-refresh">Làm mới</button>
+  <span id="demo-account">Chưa kết nối ví</span>
+  <strong id="demo-wallet-balance" aria-live="polite"></strong>
+  <a id="demo-explorer" target="_blank" rel="noopener" hidden>Xem hợp đồng</a>
+ </div>
+ <p id="demo-status" role="status">Nhập địa chỉ hợp đồng đã triển khai để bắt đầu.</p>
+ <p id="demo-next" class="muted"></p>
+ <div class="cards" id="demo-metrics" aria-live="polite"></div>
+ <div class="grid">
+  <section class="panel">
+   <h3>Cấp mVND thử nghiệm</h3>
+   <div class="row">
+    <label>Ví nhận <select id="demo-mint-role"><option value="lender">Người cho vay</option><option value="borrower">Người vay</option><option value="guarantor">Người bảo lãnh</option></select></label>
+    <label>Số lượng (mVND) <input id="demo-mint-amount" type="number" value="100" min="0" step="any"></label>
+    <button data-demo-action="mint">Cấp mVND</button>
+   </div>
+   <p id="demo-mint-balance" class="muted" aria-live="polite"></p>
+   <h3>Chuẩn bị và mở khoản vay</h3>
+   <div class="row"><label>Nạp vốn (mVND) <input id="demo-funding" type="number" value="50" min="10" step="any"></label>
+    <button data-demo-action="fundApprove">1. Cho phép nạp</button><button data-demo-action="deposit">2. Nạp vốn</button></div>
+   <div class="row"><button data-demo-action="stakeApprove">3. Cho phép khóa stake</button><button data-demo-action="offer">4. Đề nghị bảo lãnh</button></div>
+   <div class="row"><button data-demo-action="collateralApprove">5. Cho phép khóa ký quỹ</button><button data-demo-action="borrow">6. Mở khoản vay</button></div>
+   <h3>Xử lý khoản vay</h3>
+   <div class="row"><label>ID khoản vay <input id="demo-loan-id" type="number" min="0" step="1"></label><button id="demo-read-loan">Đọc khoản vay</button></div>
+   <p id="demo-clock">Chưa chọn khoản vay</p>
+   <div class="row"><button data-demo-action="repayApprove">Cho phép trả nợ</button><button data-demo-action="repay">Trả gốc và lãi</button><button data-demo-action="liquidate">Xử lý quá hạn</button></div>
+   <p class="muted">Với nhánh quá hạn, dùng khoản vay riêng. Nếu dùng lại ví đã trả nợ, quản trị có thể đưa điểm uy tín về 25 trong Remix để giữ cùng bộ số.</p>
+  </section>
+  <section class="panel">
+   <h3>Trạng thái giao dịch</h3>
+   <ol id="demo-history"></ol>
+   <div class="row"><label>Hash giao dịch <input id="demo-hash" placeholder="0x…"></label><button id="demo-check-hash">Đọc biên nhận</button></div>
+  </section>
+ </div>
+</main>
 <script>
-let S=null,timer=null,ver=2,pos=[];
+let S=null,timer=null,ver=2,pos=[],busy=false;
 const $=id=>document.getElementById(id);
 const pct=x=>(x*100).toFixed(2)+'%',f2=x=>x.toFixed(2);
-async function api(path,body){const r=await fetch(path,body?{method:'POST',body:JSON.stringify(body)}:{});return r.json()}
+async function api(path,body){const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const result=await r.json();if(!r.ok)throw Error(result.error);return result}
 function render(s){
  S=s;const m=s.metrics;
- $('month').textContent='Tháng '+m.month+' / '+s.max_month+(m.shock?' · CÚ SỐC THU NHẬP':'');
+ $('month').textContent='V'+s.config.version+' · '+(s.config.profile==='legacy'?'Giả định cũ':'Khảo sát 2024')+' · Seed '+s.config.seed+' · Tháng '+m.month+' / '+s.max_month+(m.shock?' · CÚ SỐC THU NHẬP':'');
  const C=[['TVL',f2(m.tvl)],['Thanh khoản (cash)',f2(m.liquidity)],['Dư nợ',f2(m.debt)],['Ký quỹ + stake khóa',f2(m.locked)],
   ['Utilization',pct(m.utilization)],['NPL tích lũy',pct(m.npl_cum)],['Nợ quá hạn hiện tại',pct(m.npl_current)],
   ['Lãi vay bình quân',pct(m.avg_borrow_apr)],['Lãi gửi (công thức)',pct(m.supply_apr_formula)],['Lãi gửi thực tế (tháng, quy năm)',pct(m.supply_apr_realized)],
-  ['NAV / cổ phần',m.nav_per_share.toFixed(3)],['Từ chối vì hết tiền',m.denied_liquidity]];
+  ['NAV / cổ phần',m.nav_per_share.toFixed(3)],['Người đã được vay',s.access.funded],['Khoản giải ngân',s.access.loans],['Lãi/lỗ bảo lãnh',f2(s.access.guarantor_net)]];
  $('cards').innerHTML=C.map(c=>`<div class="card"><small>${c[0]}</small><b>${c[1]}</b></div>`).join('');
  const i=s.invariants;$('inv').textContent=Math.abs(i.money_gap)<1e-6&&Math.abs(i.debt_gap)<1e-6?'✔ Kiểm tra bảo toàn tiền & khớp dư nợ: đạt':'✖ Lỗi kế toán: '+JSON.stringify(i);
  drawNet();drawHist();
@@ -62,12 +131,39 @@ $('net').onclick=async e=>{const b=e.target.getBoundingClientRect(),sx=$('net').
  let best=null,d=1e9;pos.forEach(p=>{const q=(p[0]-mx)**2+(p[1]-my)**2;if(q<d){d=q;best=p}});if(!best)return;
  const a=await api('/api/agent?id='+best[2]);$('aid').textContent='#'+best[2];
  $('insp').innerHTML=Object.entries(a).map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')};
-async function step(n=1){render(await api('/api/step',{n}))}
+async function update(path,data){if(busy)return;busy=true;$('abm-error').textContent='';try{render(await api(path,data));return true}catch(error){stop();$('abm-error').textContent=error.message;return false}finally{busy=false}}
+function step(n=1){return update('/api/step',{n})}
 function stop(){clearInterval(timer);timer=null}
-$('start').onclick=()=>{if(timer)return;timer=setInterval(async()=>{if(S.metrics.month>=S.max_month)return stop();await step()},300)};
+$('start').onclick=()=>{if(timer||!S)return;timer=setInterval(()=>{if(S.metrics.month>=S.max_month)return stop();step()},300)};
 $('pause').onclick=stop;$('step').onclick=()=>step();
-async function reset(){stop();render(await api('/api/reset',{version:ver}))}
+async function reset(){stop();if(await update('/api/reset',{version:ver,profile:$('abm-profile').value,term_months:Number($('abm-term').value),seed:$('abm-seed').valueAsNumber})){ $('aid').textContent='(bấm vào một chấm)';$('insp').replaceChildren();syncControls()}}
+function syncControls(){
+ ver=S.config.version;
+ $('abm-profile').value=S.config.profile;$('abm-term').value=S.config.term_months;$('abm-seed').value=S.config.seed;
+ document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',Number(b.dataset.v)===ver));
+}
 $('reset').onclick=reset;
-document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{ver=+b.dataset.v;document.querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('on',x===b));reset()});
-api('/api/state').then(render);
-</script></body></html>
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{if(busy)return;ver=Number(b.dataset.v);reset()});
+for(const id of ['abm-profile','abm-term','abm-seed']) $(id).onchange=reset;
+function selectTab(demo){
+ $('abm-view').hidden=demo;$('sepolia-view').hidden=!demo;
+ $('show-abm').setAttribute('aria-pressed',!demo);$('show-sepolia').setAttribute('aria-pressed',demo);
+ if(demo)stop();
+}
+$('show-abm').onclick=()=>selectTab(false);$('show-sepolia').onclick=()=>selectTab(true);
+function resultTable(title,rows,termTable){
+ const table=document.createElement('table');table.className='results-table';
+ table.createCaption().textContent=title;
+ const titles=[termTable?'Kỳ hạn':'Đầu vào','Phiên bản','Người vay','Khoản vay','NPL (%)','Nợ xấu (triệu đ.)','Lãi/lỗ bảo lãnh (triệu đ.)'];
+ const head=table.createTHead().insertRow();
+ for(const title of titles){const th=document.createElement('th');th.scope='col';th.textContent=title;head.append(th)}
+ const body=table.createTBody(), number=new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2});
+ for(const r of rows){
+  const row=body.insertRow(), values=[termTable?r.term_months+' tháng':r.profile==='legacy'?'Giả định cũ':'Khảo sát 2024','V'+r.version,...['funded_borrowers','loans','npl_pct','pool_bad_debt','guarantor_net'].map(k=>number.format(Number(r[k])))];
+  for(const v of values) row.insertCell().textContent=v;
+ }
+ return table;
+}
+update('/api/state').then(ok=>{if(ok)syncControls()});
+api('/api/results').then(r=>$('abm-results').replaceChildren(resultTable('V1–V3 · 6 tháng',r.main,false),resultTable('Khảo sát 2024 · 6 và 12 tháng',r.terms,true))).catch(e=>$('abm-results').textContent=e.message);
+</script><script defer src="/demo-assets/ethers.min.js"></script><script defer src="/sepolia.js"></script></body></html>

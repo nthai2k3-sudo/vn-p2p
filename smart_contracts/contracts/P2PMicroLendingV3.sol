@@ -26,7 +26,8 @@ contract P2PMicroLendingV3 {
     uint256 public stakeCap = 3000;
     uint256 public reserveBps = 1000;
     uint256 public guarantorFeeBps = 1000; // % tiền lãi trả cho người bảo lãnh
-    uint256 public gracePeriod = 3 days;
+    uint256 public immutable termUnitSeconds;
+    uint256 public immutable gracePeriod;
     uint256 public constant DEFAULT_SCORE = 25;
 
     uint256 public cash;          // tiền mặt khả dụng
@@ -57,7 +58,13 @@ contract P2PMicroLendingV3 {
     event LoanRepaid(uint256 indexed id, uint256 interest);
     event LoanDefaulted(uint256 indexed id, uint256 loss);
 
-    constructor(address token_) { token = IERC20(token_); owner = msg.sender; }
+    constructor(address token_, uint256 termUnitSeconds_, uint256 gracePeriodSeconds_) {
+        require(termUnitSeconds_ > 0, "term unit");
+        token = IERC20(token_);
+        owner = msg.sender;
+        termUnitSeconds = termUnitSeconds_;
+        gracePeriod = gracePeriodSeconds_;
+    }
 
     // ---------- điểm uy tín (mock oracle do owner đặt)
     function scoreOf(address a) public view returns (uint256) { return _scoreSet[a] ? _score[a] : DEFAULT_SCORE; }
@@ -106,8 +113,10 @@ contract P2PMicroLendingV3 {
     // ---------- bảo lãnh & vay
     function offerGuarantee(address borrower, uint256 maxStake) external { guaranteeOffer[msg.sender][borrower] = maxStake; }
 
-    function requestLoan(uint256 principal, uint256 termDays, address guarantor, uint256 stake) external nonReentrant returns (uint256 id) {
-        require(principal > 0 && termDays > 0, "args");
+    function requestLoan(uint256 principal, uint256 termUnits, address guarantor, uint256 stake) external nonReentrant returns (uint256 id) {
+        require(principal > 0 && termUnits > 0, "args");
+        uint256 due = block.timestamp + termUnits * termUnitSeconds;
+        require(due <= type(uint64).max, "due overflow");
         require(!hasOpenLoan[msg.sender], "open loan");
         require(cash >= principal, "insufficient liquidity");
         uint256 apr = quoteAprBps(scoreOf(msg.sender));
@@ -122,7 +131,7 @@ contract P2PMicroLendingV3 {
         uint256 coll = baseColl > stake ? baseColl - stake : 0;
         id = loans.length;
         loans.push(Loan(msg.sender, guarantor, principal, coll, stake,
-            uint64(block.timestamp), uint64(block.timestamp + termDays * 1 days), uint32(apr), true));
+            uint64(block.timestamp), uint64(due), uint32(apr), true));
         hasOpenLoan[msg.sender] = true;
         cash -= principal; outstanding += principal;
         if (coll > 0) require(token.transferFrom(msg.sender, address(this), coll), "collateral");
@@ -157,7 +166,7 @@ contract P2PMicroLendingV3 {
     /// Ai cũng gọi được sau hạn + ân hạn. Thu hồi ký quỹ trước, rồi stake; phần thiếu là bad debt.
     function liquidate(uint256 id) external nonReentrant {
         Loan storage l = loans[id];
-        require(l.open && block.timestamp > l.due + gracePeriod, "not liquidatable");
+        require(l.open && block.timestamp > l.due && block.timestamp - l.due > gracePeriod, "not liquidatable");
         uint256 cUsed = l.collateral < l.principal ? l.collateral : l.principal;
         uint256 sUsed = l.stake < l.principal - cUsed ? l.stake : l.principal - cUsed;
         uint256 loss = l.principal - cUsed - sUsed;

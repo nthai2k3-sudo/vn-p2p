@@ -20,6 +20,59 @@ cd smart_contracts && npm install && npx hardhat compile && npx hardhat run scri
 ```
 Dashboard không cần Node/npm (một file HTML + server thư viện chuẩn).
 
+## Demo hợp đồng với mốc quá hạn 5 phút
+
+Trong Remix, biên dịch và triển khai `MockVNDT` trước, sau đó triển khai
+`P2PMicroLendingV3` với ba tham số constructor theo thứ tự:
+
+| Tham số | Sepolia demo | Cấu hình theo ngày |
+| --- | --- | --- |
+| `token_` | Địa chỉ MockVNDT vừa triển khai | Địa chỉ token thử nghiệm |
+| `termUnitSeconds_` | `60` | `86400` |
+| `gracePeriodSeconds_` | `60` | `259200` |
+
+Trong bản Sepolia demo, truyền `termUnits = 4` khi gọi `requestLoan`.
+Hợp đồng được mở xử lý quá hạn ở block có timestamp **lớn hơn** thời điểm mở khoản vay cộng
+5 phút. Thời điểm được tính theo block xác nhận, không theo lúc bấm nút ký.
+Cấu hình theo ngày dùng `termUnits` là số ngày, với 3 ngày ân hạn.
+
+Với gốc 10 mVND, điểm uy tín 25 và stake 3 mVND, người vay khóa 0,75 mVND.
+Trả nợ thành công sẽ hoàn ký quỹ, hoàn stake và trả phí bảo lãnh.
+Trong lượt quá hạn, pool thu 0,75 mVND ký quỹ và 3 mVND stake, rồi ghi nhận
+6,25 mVND nợ xấu. Dùng hai khoản riêng cho hai nhánh. Nếu dùng lại ví người vay,
+quản trị đưa điểm về 25 sau nhánh trả nợ để so cùng điều kiện ban đầu.
+
+Ở thư mục `smart_contracts`, chạy `npm run flow` để kiểm thử trên Hardhat cục bộ.
+Script dịch thời gian blockchain thử nghiệm để kiểm tra ngay hai nhánh và biên 5 phút.
+
+### Chạy dashboard có tab Sepolia
+
+Từ thư mục gốc, sau khi cài dependency trong `smart_contracts`:
+
+```powershell
+npm --prefix smart_contracts run compile
+node smart_contracts/scripts/export_demo_assets.cjs
+py -B -m server.app
+```
+
+Mở http://127.0.0.1:8000. Tab **Mô phỏng ABM** cho chọn bộ đầu vào,
+phiên bản, seed và kỳ hạn. Bảng kết quả lấy số liệu đã tổng hợp từ
+`outputs/budget_main_analysis`. Tab **Demo Sepolia** cần MetaMask và một
+pool đã triển khai với hai tham số thời gian 60/60.
+
+1. Chuẩn bị ba tài khoản có Sepolia ETH trả phí. Sau khi lưu pool và
+   kết nối ví, dùng mục **Cấp mVND thử nghiệm** để chọn ví nhận và mint
+   token, chẳng hạn 100 mVND mỗi ví. Ví đang kết nối ký và trả gas.
+   Số dư của ví đang chọn và ví nhận được cập nhật sau xác nhận.
+2. Nhập địa chỉ pool và ba địa chỉ ví. Đổi tài khoản trong MetaMask
+   theo vai trò trên màn hình. Ví lender cấp quyền rồi nạp vốn,
+   ví bảo lãnh cấp quyền và đề nghị bảo lãnh, ví người vay cấp quyền
+   ký quỹ và mở khoản. ID khoản vay được lấy từ biên nhận.
+3. Với nhánh trả nợ, người vay cấp quyền trả rồi ký giao dịch.
+   Với nhánh quá hạn, mở một khoản mới và quan sát đồng hồ.
+   Nút xử lý mở sau khi một block xác nhận đã đi qua thời điểm kết thúc
+   ân hạn. Có thể xem biên nhận trên explorer hoặc dán hash vào màn hình.
+
 ## Luồng một tháng
 1. **earn**: nhận thu nhập (tháng 30–35: 70% người vay bị giảm 50%), trả chi phí sống, chi tiêu một phần thặng dư; đệm tiền tối đa 1,5 tháng thu nhập.
 2. **service_loan**: trả gốc + lãi hàng tháng; thiếu tiền 2 tháng liên tiếp thì vỡ nợ. Người vay *chiến lược* vỡ nợ chủ động khi dư nợ > ký quỹ + stake + giá trị uy tín (0,5 tháng thu nhập).

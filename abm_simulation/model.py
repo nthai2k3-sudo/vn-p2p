@@ -7,6 +7,7 @@ V3: như V2 + người bảo lãnh (lender) khóa stake <= 30% gốc, stake thay
 from __future__ import annotations
 
 from dataclasses import replace
+from random import Random
 
 from .compat import Agent, Model
 from .params import Params
@@ -61,7 +62,8 @@ class LendingAgent(Agent):
         m, p = self.model, self.model.p
         self.age += 1
         if (self.kind == "strategic_borrower" and self.paid_inst >= p.strategic_min_paid
-                and self.outstanding > self.collateral + self.stake + p.rep_cost_months * self.base_income):
+                and self.outstanding > self.collateral + p.strategic_stake_weight * self.stake
+                + p.rep_cost_months * self.base_income):
             m.default_loan(self)
             return
         interest = self.outstanding * self.rate / 12
@@ -89,8 +91,10 @@ class LendingAgent(Agent):
         if self.kind != "lender":
             return
         m, p = self.model, self.model.p
-        r = m.random
-        if self.shares > EPS and r.random() < p.withdraw_prob:
+        r = m.action_random(self.unique_id, 0)
+        withdraw_draw = r.random() if self.shares > EPS or p.paired_inputs else 1.0
+        deposit_draw = r.random() if p.paired_inputs else None
+        if self.shares > EPS and withdraw_draw < p.withdraw_prob:
             nav = m.nav_per_share()
             req = self.shares * p.withdraw_frac * nav
             pay = min(req, m.cash)
@@ -100,7 +104,7 @@ class LendingAgent(Agent):
             m.cash -= pay
             self.balance += pay
             m.withdraw_unmet += req - pay
-        elif self.balance > 0.1 and r.random() < p.deposit_prob:
+        elif self.balance > 0.1 and (r.random() if deposit_draw is None else deposit_draw) < p.deposit_prob:
             amt = self.balance * 0.5
             new_shares = amt / m.nav_per_share()
             self.balance -= amt
@@ -110,14 +114,19 @@ class LendingAgent(Agent):
 
     # ---- pha 4: xin vay
     def seek_loan(self):
-        if self.kind == "lender" or self.status == BORROWING:
+        if self.kind == "lender":
             return
         m, p = self.model, self.model.p
-        r = m.random
-        if self.status == DEFAULTED and not (m.version == 1 and m.month >= self.banned_until):
+        if self.status == BORROWING:
+            m.borrowing_months += 1
             return
+        if self.status == DEFAULTED and not (m.version == 1 and m.month >= self.banned_until):
+            m.excluded_months += 1
+            return
+        r = m.action_random(self.unique_id, 1)
         if r.random() > p.p_borrow:
             return
+        m.applications += 1
         amount = self.base_income * r.uniform(p.loan_mult_lo, p.loan_mult_hi)
         apr = m.quote_apr(self.credit_score)
         honest = self.kind == "honest_borrower"
@@ -131,9 +140,10 @@ class LendingAgent(Agent):
         coll, stake, guarantor = 0.0, 0.0, None
         if m.version >= 2:
             base_coll = amount * p.cr_max * (1 - self.credit_score / 100)
-            if m.version == 3:
+            if m.version == 3 and p.stake_cap > 0:
                 want = p.stake_cap * amount
-                for g in r.sample(m.lenders, min(5, len(m.lenders))):
+                candidates = m.action_random(self.unique_id, 2) if p.paired_inputs else r
+                for g in candidates.sample(m.lenders, min(5, len(m.lenders))):
                     if g.balance >= want:
                         guarantor, stake = g, want
                         break
@@ -161,7 +171,10 @@ class LendingModel(Model):
         self.total_shares = 0.0
         self.disbursed_cum = self.defaulted_principal_cum = self.bad_debt = 0.0
         self.defaults_cum = self.loans_cum = self.defaults_strategic = 0
-        self.guarantor_loss = 0.0
+        self.guarantor_loss = self.guarantor_fees = 0.0
+        self.funded_borrowers: set[int] = set()
+        self.applications = self.borrowing_months = self.excluded_months = 0
+        self.guaranteed_loans = self.collateral_pass_with_stake = 0
         self.withdraw_unmet = 0.0
         self.denied_rate = self.denied_affordability = 0
         self.denied_collateral = self.denied_liquidity = 0
@@ -170,6 +183,11 @@ class LendingModel(Model):
         self.lenders: list[LendingAgent] = []
         self.borrowers: list[LendingAgent] = []
         r = self.random
+        budgets = []
+        if p.household_budget_groups:
+            count = p.n_agents - p.n_lenders
+            budgets = [p.household_budget_groups[i % len(p.household_budget_groups)] for i in range(count)]
+            Random(p.seed).shuffle(budgets)
         for i in range(p.n_agents):  # thứ tự rút số ngẫu nhiên giống hệt nhau ở mọi phiên bản
             if i < p.n_lenders:
                 kind = "lender"
@@ -186,8 +204,14 @@ class LendingModel(Model):
                 self.cash += dep
                 self.lenders.append(a)
             else:
-                a.base_income = a.income = r.lognormvariate(p.income_mu, p.income_sigma)
-                a.living_cost = a.base_income * r.uniform(p.living_lo, p.living_hi)
+                income = r.lognormvariate(p.income_mu, p.income_sigma)
+                living_cost = income * r.uniform(p.living_lo, p.living_hi)
+                # Preserve the original draws so other initial attributes match
+                # across budget profiles at the same seed.
+                if budgets:
+                    income, living_cost = budgets[len(self.borrowers)]
+                a.base_income = a.income = income
+                a.living_cost = living_cost
                 a.balance = a.base_income * r.uniform(p.savings_lo, p.savings_hi)
                 a.max_apr = r.uniform(p.max_apr_lo, p.max_apr_hi)
                 a.shock_exposed = r.random() < p.shock_exposed_share
@@ -196,6 +220,11 @@ class LendingModel(Model):
         self.record()
 
     # ---------- kế toán
+    def action_random(self, agent_id, stream):
+        if self.p.paired_inputs:
+            return Random(f"{self.p.seed}:{self.month}:{agent_id}:{stream}")
+        return self.random
+
     def money_total(self) -> float:
         return (sum(a.balance + a.collateral + a.guarantor_stake for a in self.agents)
                 + self.cash + self.reserve)
@@ -211,6 +240,8 @@ class LendingModel(Model):
         p = self.p
         if self.version == 1:
             return p.flat_apr_v1
+        if p.fixed_apr_v2_v3 is not None:
+            return p.fixed_apr_v2_v3
         u = self.utilization()
         if u <= p.u_opt:
             apr = p.r_base + (u / p.u_opt) * p.slope1
@@ -224,6 +255,11 @@ class LendingModel(Model):
         self.outstanding += amount
         self.disbursed_cum += amount
         self.loans_cum += 1
+        self.funded_borrowers.add(b.unique_id)
+        if guarantor is not None:
+            self.guaranteed_loans += 1
+            base_collateral = amount * self.p.cr_max * (1 - b.credit_score / 100)
+            self.collateral_pass_with_stake += b.balance < base_collateral
         b.principal = b.outstanding = amount
         b.rate, b.term, b.age, b.paid_inst, b.missed = apr, self.p.term, 0, 0, 0
         b.collateral, b.stake, b.guarantor = coll, stake, guarantor
@@ -241,6 +277,7 @@ class LendingModel(Model):
         fee = interest * p.guarantor_fee_share if b.guarantor is not None else 0.0
         if fee:
             b.guarantor.balance += fee
+            self.guarantor_fees += fee
         self.reserve += res
         self.cash += principal + interest - res - fee
         self.outstanding -= principal

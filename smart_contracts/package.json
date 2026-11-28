@@ -1,2 +1,1 @@
-{ "name": "vn-p2p-contracts", "private": true, "scripts": { "compile": "hardhat compile", "flow": "hardhat run scripts/test_flow.js" },
-  "devDependencies": { "hardhat": "^2.22.0" } }
+{"name":"vn-p2p-contracts","private":true,"scripts":{"compile":"hardhat compile","flow":"hardhat run scripts/test_flow.js"},"devDependencies":{"@nomicfoundation/hardhat-ethers":"^3.1.4","ethers":"^6.17.0","hardhat":"^2.22.0"}}
