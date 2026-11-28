@@ -131,8 +131,8 @@
       deposit: amount > 0n && state.balances.lender >= amount && state.allowances.lender >= amount,
       stakeApprove: state.balances.guarantor >= stake,
       offer: state.balances.guarantor >= stake && state.allowances.guarantor >= stake,
-      collateralApprove: !state.open && state.collateral > 0n && state.balances.borrower >= state.collateral,
-      borrow: !state.open && state.cash >= principal && state.offer >= stake &&
+      collateralApprove: !state.defaulted && !state.open && state.collateral > 0n && state.balances.borrower >= state.collateral,
+      borrow: !state.defaulted && !state.open && state.cash >= principal && state.offer >= stake &&
         state.allowances.guarantor >= stake && state.balances.guarantor >= stake &&
         state.balances.borrower >= state.collateral && state.allowances.borrower >= state.collateral,
       repayApprove: state.loan?.open && state.balances.borrower >= state.owed,
@@ -145,6 +145,7 @@
     }
     const next = el("demo-next");
     if (!state?.compatible || network !== chainId) next.textContent = "";
+    else if (state.defaulted) next.textContent = "Đã vỡ nợ · Ví người vay bị chặn mở khoản mới trên pool này.";
     else if (state.open) next.textContent = state.loan?.open
       ? (gates.liquidate ? "Bước tiếp theo · Một ví kết nối có thể ký xử lý quá hạn."
         : "Bước tiếp theo · Ví người vay có thể trả nợ hoặc chờ qua ân hạn.")
@@ -193,6 +194,7 @@
     const abi = await abiPromise;
     if (await provider.getCode(c.pool) === "0x") throw Error("Địa chỉ pool chưa có hợp đồng trên mạng này.");
     const pool = new eth.Contract(c.pool, abi.P2PMicroLendingV3, provider);
+    if (!pool.interface.hasFunction("hasDefaulted")) throw Error("ABI demo cần được xuất lại. Xem lệnh trong README.");
     const tokenAddress = await pool.token();
     if (await provider.getCode(tokenAddress) === "0x") throw Error("Địa chỉ token của pool chưa có hợp đồng.");
     return {pool, token: new eth.Contract(tokenAddress, abi.MockVNDT, provider)};
@@ -228,9 +230,16 @@
         }
       }
       const id = loanId();
-      const [block, unit, grace, cash, outstanding, badDebt, open, score, baseCollateral, offer, decimals, symbol] = await Promise.all([
+      const [block, unit, grace, cash, outstanding, badDebt, open, defaulted, score, baseCollateral, offer, decimals, symbol] = await Promise.all([
         provider.getBlock("latest"), pool.termUnitSeconds(), pool.gracePeriod(), pool.cash(),
-        pool.outstanding(), pool.badDebt(), pool.hasOpenLoan(c.borrower), pool.scoreOf(c.borrower),
+        pool.outstanding(), pool.badDebt(), pool.hasOpenLoan(c.borrower),
+        pool.hasDefaulted(c.borrower).catch(error => {
+          if (error.code === "CALL_EXCEPTION" || error.code === "BAD_DATA") {
+            throw Error("Pool này chưa hỗ trợ chặn ví vỡ nợ. Hãy cấu hình địa chỉ bản V3 mới theo README.");
+          }
+          throw error;
+        }),
+        pool.scoreOf(c.borrower),
         pool.requiredCollateral(c.borrower, principal), pool.guaranteeOffer(c.guarantor, c.borrower),
         token.decimals(), token.symbol().catch(() => null)
       ]);
@@ -246,7 +255,7 @@
       const owed = selected?.open ? await pool.amountOwed(id) : 0n;
       if (request !== revision) return;
       state = {
-        config: c, pool, token, grace, cash, outstanding, badDebt, open, score, baseCollateral, offer, apr, owed,
+        config: c, pool, token, grace, cash, outstanding, badDebt, open, defaulted, score, baseCollateral, offer, apr, owed,
         loan: selected, id, collateral: baseCollateral > stake ? baseCollateral - stake : 0n,
         balances: Object.fromEntries(balances.map(([key, balance]) => [key, balance])),
         allowances: Object.fromEntries(balances.map(([key, , allowance]) => [key, allowance])),

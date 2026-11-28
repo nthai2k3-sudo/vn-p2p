@@ -47,6 +47,7 @@ contract P2PMicroLendingV3 {
     }
     Loan[] public loans;
     mapping(address => bool) public hasOpenLoan;
+    mapping(address => bool) public hasDefaulted;
 
     uint256 private _lock = 1;
     modifier nonReentrant() { require(_lock == 1, "reentrant"); _lock = 2; _; _lock = 1; }
@@ -117,6 +118,7 @@ contract P2PMicroLendingV3 {
         require(principal > 0 && termUnits > 0, "args");
         uint256 due = block.timestamp + termUnits * termUnitSeconds;
         require(due <= type(uint64).max, "due overflow");
+        require(!hasDefaulted[msg.sender], "borrower defaulted");
         require(!hasOpenLoan[msg.sender], "open loan");
         require(cash >= principal, "insufficient liquidity");
         uint256 apr = quoteAprBps(scoreOf(msg.sender));
@@ -171,6 +173,7 @@ contract P2PMicroLendingV3 {
         uint256 sUsed = l.stake < l.principal - cUsed ? l.stake : l.principal - cUsed;
         uint256 loss = l.principal - cUsed - sUsed;
         l.open = false; hasOpenLoan[l.borrower] = false;
+        hasDefaulted[l.borrower] = true;
         outstanding -= l.principal; cash += cUsed + sUsed; badDebt += loss;
         _score[l.borrower] = 0; _scoreSet[l.borrower] = true;
         if (l.collateral > cUsed) require(token.transfer(l.borrower, l.collateral - cUsed), "refund");

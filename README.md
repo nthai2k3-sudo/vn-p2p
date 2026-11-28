@@ -38,9 +38,11 @@ Cấu hình theo ngày dùng `termUnits` là số ngày, với 3 ngày ân hạn
 
 Với gốc 10 mVND, điểm uy tín 25 và stake 3 mVND, người vay khóa 0,75 mVND.
 Trả nợ thành công sẽ hoàn ký quỹ, hoàn stake và trả phí bảo lãnh.
-Trong lượt quá hạn, pool thu 0,75 mVND ký quỹ và 3 mVND stake, rồi ghi nhận
-6,25 mVND nợ xấu. Dùng hai khoản riêng cho hai nhánh. Nếu dùng lại ví người vay,
-quản trị đưa điểm về 25 sau nhánh trả nợ để so cùng điều kiện ban đầu.
+Để demo bằng cùng một ví, trả đủ khoản đầu để điểm tăng lên 35, rồi mở khoản thứ hai.
+Với cùng gốc và stake, khoản thứ hai khóa 0,25 mVND. Nếu xử lý quá hạn, pool thu
+0,25 mVND ký quỹ và 3 mVND stake, ghi nhận 6,75 mVND nợ xấu và chặn ví đó
+mở khoản mới trên pool. Trạng thái chặn tiếp tục có hiệu lực khi quản trị chỉnh điểm.
+Để diễn lại sau nhánh quá hạn, cấu hình ví người vay khác và tạo đề nghị bảo lãnh cho ví đó.
 
 Ở thư mục `smart_contracts`, chạy `npm run flow` để kiểm thử trên Hardhat cục bộ.
 Script dịch thời gian blockchain thử nghiệm để kiểm tra ngay hai nhánh và biên 5 phút.
@@ -58,7 +60,10 @@ py -B -m server.app
 Mở http://127.0.0.1:8000. Tab **Mô phỏng ABM** cho chọn bộ đầu vào,
 phiên bản, seed và kỳ hạn. Bảng kết quả lấy số liệu đã tổng hợp từ
 `outputs/budget_main_analysis`. Tab **Demo Sepolia** cần MetaMask và một
-pool đã triển khai với hai tham số thời gian 60/60.
+pool đã triển khai với hai tham số thời gian 60/60. Nếu đang dùng pool cũ,
+triển khai lại hợp đồng V3 đã cập nhật qua Remix và lưu địa chỉ pool mới trên dashboard.
+Có thể dùng lại địa chỉ MockVNDT. Chuẩn bị vốn, đề nghị bảo lãnh và quyền chi tiêu
+cho pool mới vì các trạng thái này gắn với địa chỉ pool.
 
 1. Chuẩn bị ba tài khoản có Sepolia ETH trả phí. Sau khi lưu pool và
    kết nối ví, dùng mục **Cấp mVND thử nghiệm** để chọn ví nhận và mint
