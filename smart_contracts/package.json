@@ -1,0 +1,2 @@
+{ "name": "vn-p2p-contracts", "private": true, "scripts": { "compile": "hardhat compile", "flow": "hardhat run scripts/test_flow.js" },
+  "devDependencies": { "hardhat": "^2.22.0" } }

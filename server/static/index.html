@@ -1,0 +1,73 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Protocol Observatory</title>
+<style>
+:root{--bg:#0b1220;--card:#111a2b;--bd:#1f2c44;--tx:#e6edf7;--mu:#8da0bd;--ac:#35d0a4}
+@media(prefers-color-scheme:light){:root{--bg:#f4f6fa;--card:#fff;--bd:#d8dfeb;--tx:#16202f;--mu:#5b6b85;--ac:#0a8f6c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;padding:16px;max-width:1150px;margin:auto}
+h1{font-size:20px;margin:0 0 12px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+button{background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:7px 14px;cursor:pointer}
+button.on{border-color:var(--ac);color:var(--ac)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.card,.panel{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px}
+.card small{color:var(--mu)}.card b{display:block;font-size:22px;margin-top:4px}
+.grid{display:grid;grid-template-columns:2fr 1fr;gap:12px}@media(max-width:800px){.grid{grid-template-columns:1fr}}
+canvas{width:100%;display:block}.leg span{margin-right:12px;color:var(--mu)}.leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
+table{width:100%;border-collapse:collapse}td{padding:3px 0;border-bottom:1px solid var(--bd)}td:last-child{text-align:right}
+.warn{color:#e0a030}
+</style></head><body>
+<h1>Protocol Observatory – ABM cho vay P2P</h1>
+<div class="row">
+ <button data-v="1">V1</button><button data-v="2" class="on">V2</button><button data-v="3">V3</button>
+ <span style="width:12px"></span>
+ <button id="start">Start</button><button id="pause">Pause</button><button id="step">Step</button><button id="reset">Reset</button>
+ <span id="month" style="margin-left:auto;color:var(--mu)"></span>
+</div>
+<div class="cards" id="cards"></div>
+<div class="grid">
+ <div class="panel"><b>Mạng tác nhân (500 agent, dữ liệu thật từ mô hình)</b>
+  <div class="leg"><span><i style="background:#3b82f6"></i>Người cho vay</span><span><i style="background:#22a06b"></i>Vay trung thực</span><span><i style="background:#e0a030"></i>Vay chiến lược</span><span><i style="background:#fff;border:2px solid #ef4444"></i>Viền đỏ = đang vay</span><span><i style="background:#7f1d1d"></i>Vỡ nợ</span></div>
+  <canvas id="net" width="800" height="520"></canvas></div>
+ <div><div class="panel"><b>Agent inspector</b> <small id="aid" style="color:var(--mu)">(bấm vào một chấm)</small><table id="insp"></table></div>
+ <div class="panel" style="margin-top:12px"><b>Lịch sử</b><canvas id="hist" width="400" height="220"></canvas>
+ <div class="leg"><span><i style="background:#ef4444"></i>NPL tích lũy</span><span><i style="background:#3b82f6"></i>Utilization</span><span><i style="background:#22a06b"></i>NAV/cổ phần</span></div></div>
+ <div class="panel warn" id="inv" style="margin-top:12px;font-size:12px"></div></div>
+</div>
+<script>
+let S=null,timer=null,ver=2,pos=[];
+const $=id=>document.getElementById(id);
+const pct=x=>(x*100).toFixed(2)+'%',f2=x=>x.toFixed(2);
+async function api(path,body){const r=await fetch(path,body?{method:'POST',body:JSON.stringify(body)}:{});return r.json()}
+function render(s){
+ S=s;const m=s.metrics;
+ $('month').textContent='Tháng '+m.month+' / '+s.max_month+(m.shock?' · CÚ SỐC THU NHẬP':'');
+ const C=[['TVL',f2(m.tvl)],['Thanh khoản (cash)',f2(m.liquidity)],['Dư nợ',f2(m.debt)],['Ký quỹ + stake khóa',f2(m.locked)],
+  ['Utilization',pct(m.utilization)],['NPL tích lũy',pct(m.npl_cum)],['Nợ quá hạn hiện tại',pct(m.npl_current)],
+  ['Lãi vay bình quân',pct(m.avg_borrow_apr)],['Lãi gửi (công thức)',pct(m.supply_apr_formula)],['Lãi gửi thực tế (tháng, quy năm)',pct(m.supply_apr_realized)],
+  ['NAV / cổ phần',m.nav_per_share.toFixed(3)],['Từ chối vì hết tiền',m.denied_liquidity]];
+ $('cards').innerHTML=C.map(c=>`<div class="card"><small>${c[0]}</small><b>${c[1]}</b></div>`).join('');
+ const i=s.invariants;$('inv').textContent=Math.abs(i.money_gap)<1e-6&&Math.abs(i.debt_gap)<1e-6?'✔ Kiểm tra bảo toàn tiền & khớp dư nợ: đạt':'✖ Lỗi kế toán: '+JSON.stringify(i);
+ drawNet();drawHist();
+}
+function drawNet(){const c=$('net'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);
+ const n=S.agents.length,cols=25,rows=Math.ceil(n/cols),w=c.width/cols,h=c.height/rows,r=Math.min(w,h)*0.36;pos=[];
+ S.agents.forEach((a,k)=>{const px=(k%cols+.5)*w,py=(Math.floor(k/cols)+.5)*h;pos.push([px,py,a[0]]);
+  x.beginPath();x.arc(px,py,r,0,7);x.fillStyle=a[2]=='D'?'#7f1d1d':a[1]=='L'?'#3b82f6':a[1]=='S'?'#e0a030':'#22a06b';x.fill();
+  if(a[2]=='B'){x.lineWidth=2.5;x.strokeStyle='#ef4444';x.stroke()}})}
+function drawHist(){const c=$('hist'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);
+ const H=S.history,N=S.max_month;
+ const line=(k,col,mx,mn=0)=>{x.beginPath();H.forEach((h,i)=>{const px=i/N*c.width,py=c.height-(h[k]-mn)/(mx-mn)*(c.height-6)-3;i?x.lineTo(px,py):x.moveTo(px,py)});x.strokeStyle=col;x.lineWidth=2;x.stroke()};
+ x.fillStyle='rgba(150,150,150,.2)';x.fillRect(30/N*c.width,0,5/N*c.width,c.height);
+ line('npl_cum','#ef4444',Math.max(.2,...H.map(h=>h.npl_cum)));line('utilization','#3b82f6',1);line('nav_per_share','#22a06b',Math.max(1.3,...H.map(h=>h.nav_per_share)),0)}
+$('net').onclick=async e=>{const b=e.target.getBoundingClientRect(),sx=$('net').width/b.width,mx=(e.clientX-b.left)*sx,my=(e.clientY-b.top)*sx;
+ let best=null,d=1e9;pos.forEach(p=>{const q=(p[0]-mx)**2+(p[1]-my)**2;if(q<d){d=q;best=p}});if(!best)return;
+ const a=await api('/api/agent?id='+best[2]);$('aid').textContent='#'+best[2];
+ $('insp').innerHTML=Object.entries(a).map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')};
+async function step(n=1){render(await api('/api/step',{n}))}
+function stop(){clearInterval(timer);timer=null}
+$('start').onclick=()=>{if(timer)return;timer=setInterval(async()=>{if(S.metrics.month>=S.max_month)return stop();await step()},300)};
+$('pause').onclick=stop;$('step').onclick=()=>step();
+async function reset(){stop();render(await api('/api/reset',{version:ver}))}
+$('reset').onclick=reset;
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{ver=+b.dataset.v;document.querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('on',x===b));reset()});
+api('/api/state').then(render);
+</script></body></html>

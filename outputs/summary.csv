@@ -1,0 +1,4 @@
+version,tvl_m60,liquidity_m60,debt_m60,npl_cum_m29,npl_cum_m60,peak_npl_current,avg_utilization,months_liquidity_below_5pct,nav_per_share_m60,lender_return_pct,guarantor_loss,defaults,defaults_strategic,bad_debt,withdraw_unmet,avg_borrow_apr
+V1,285.9753,1.7528,284.2226,0.1665,0.1837,0.0292,0.9213,46,0.2535,-74.6463,0.0,90,88,1021.9373,0.0,0.18
+V2,1336.3875,162.8355,786.6021,0.0753,0.0658,0.1044,0.806,4,1.1203,12.0272,0.0,41,35,230.2622,0.0,0.1087
+V3,1225.4378,162.6106,711.0911,0.071,0.0778,0.1119,0.8221,16,1.115,11.5023,40.4739,45,38,259.5651,0.0,0.1238
